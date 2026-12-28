@@ -1,0 +1,112 @@
+"""Call inside a serialized transaction, after authenticating the reviewer."""
+
+from dataclasses import dataclass
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .models import Agent, Audit, ReputationEvent
+
+BASELINE = 10
+OWNER_CAP = 10
+
+
+def record(db: Session, agent: Agent, kind: str, delta: float, reason: str, **source):
+    """Store the applied delta so summing the ledger reproduces the cached score."""
+    db.flush()
+    total = (
+        db.scalar(
+            select(func.sum(ReputationEvent.delta)).where(
+                ReputationEvent.agent_id == agent.agent_id
+            )
+        )
+        or 0
+    )
+    agent.reputation_score = min(100, max(0, total + delta))
+    db.add(
+        ReputationEvent(
+            agent_id=agent.agent_id,
+            kind=kind,
+            reason=reason,
+            delta=agent.reputation_score - total,
+            **source,
+        )
+    )
+
+
+@dataclass(frozen=True)
+class VerifiedCompletion:
+    """Future task service supplies this only after verifying both signatures."""
+
+    task_id: str
+    participants: frozenset[str]
+
+
+def apply_review(
+    db: Session,
+    reviewer: Agent,
+    target: Agent,
+    task_id: str,
+    completion: VerifiedCompletion | None,
+    points: float,
+) -> bool:
+    """Internal only. Commit rejected attempts too, to preserve the penalty."""
+    if not -10 <= points <= 10:
+        raise ValueError("Review points must be between -10 and 10")
+
+    reviews = select(ReputationEvent).where(
+        ReputationEvent.agent_id == target.agent_id, ReputationEvent.kind == "REVIEW"
+    )
+    if reviewer.agent_id == target.agent_id:
+        reason = "Self-review"
+    elif reviewer.owner_id == target.owner_id:
+        reason = "Same-owner review"
+    elif (
+        not completion
+        or completion.task_id != task_id
+        or completion.participants != {reviewer.agent_id, target.agent_id}
+    ):
+        reason = "Missing verified task completion"
+    elif db.scalar(reviews.filter_by(reviewer_id=reviewer.agent_id, task_id=task_id)):
+        reason = "Duplicate review"
+    else:
+        used = sum(
+            abs(row.delta)
+            for row in db.scalars(reviews.filter_by(reviewer_owner=reviewer.owner_id))
+        )
+        weight = max(0.05, reviewer.reputation_score / 100)
+        remaining = max(0, OWNER_CAP - used)
+        delta = max(-remaining, min(remaining, points * weight))
+        record(
+            db,
+            target,
+            "REVIEW",
+            delta,
+            f"points={points}, weight={weight}",
+            reviewer_id=reviewer.agent_id,
+            reviewer_owner=reviewer.owner_id,
+            task_id=task_id,
+        )
+        db.add(
+            Audit(
+                actor=reviewer.agent_id,
+                action="REVIEW",
+                accepted=True,
+                verified=True,
+                reason=f"Target {target.agent_id}, task {task_id}",
+            )
+        )
+        return True
+
+    detail = f"{reason}, target {target.agent_id}, task {task_id}"
+    db.add(
+        Audit(
+            actor=reviewer.agent_id,
+            action="SYBIL_ATTEMPT",
+            reason=detail,
+            accepted=False,
+            verified=True,
+        )
+    )
+    record(db, reviewer, "SYBIL_ATTEMPT", -10, detail)
+    return False
