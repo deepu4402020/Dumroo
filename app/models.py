@@ -89,3 +89,26 @@ def initialize(engine):
                     BEFORE {operation} ON {table}
                     BEGIN SELECT RAISE(ABORT, 'append-only'); END
                 """)
+
+
+class TaskState(StrEnum):
+    OPEN = "OPEN"
+    ACCEPTED = "ACCEPTED"
+    SUBMITTED = "SUBMITTED"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    task_id: Mapped[str] = mapped_column(primary_key=True)
+    requester_id: Mapped[str] = mapped_column(ForeignKey("agents.agent_id"))
+    worker_id: Mapped[str] = mapped_column(ForeignKey("agents.agent_id"))
+    verifier_id: Mapped[str] = mapped_column(ForeignKey("agents.agent_id"))
+    instructions: Mapped[str]
+    state: Mapped[TaskState] = mapped_column(Enum(TaskState), default=TaskState.OPEN)
+    output: Mapped[str | None]
+    artifact_hash: Mapped[str | None]
+    reason: Mapped[str | None]
+    worker_proof: Mapped[dict | None] = mapped_column(JSON)
+    verifier_proof: Mapped[dict | None] = mapped_column(JSON)

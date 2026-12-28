@@ -28,3 +28,30 @@ class Profile(Registration):
     permissions: list[str]
     reputation_score: float
     status: Status
+
+
+class Payload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Assignment(Payload):
+    worker_id: str
+    verifier_id: str | None = None
+    instructions: str = Field(min_length=1, max_length=50000)
+
+
+class Artifact(Payload):
+    artifact_hash: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class Submission(Artifact):
+    output: str = Field(min_length=1, max_length=100000)
+
+
+class Decision(Artifact):
+    reason: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+
+
+class Review(Payload):
+    target_id: str
+    points: float = Field(ge=-10, le=10, allow_inf_nan=False)

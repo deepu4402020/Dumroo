@@ -5,6 +5,7 @@ import argparse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .auth import SCOPES
 from .crypto import identity
 from .models import Agent, Audit, Enrollment, Status, database, initialize
 
@@ -16,6 +17,7 @@ def main():
     approve.add_argument("owner_id")
     approve.add_argument("public_key")
     approve.add_argument("--ping", action="store_true")
+    approve.add_argument("--scope", choices=SCOPES, action="append", default=[])
     status = commands.add_parser("status")
     status.add_argument("agent_id")
     status.add_argument("status", choices=list(Status))
@@ -44,7 +46,8 @@ def main():
                         Enrollment(
                             owner_id=args.owner_id,
                             public_key=args.public_key,
-                            permissions=["actions:ping"] if args.ping else [],
+                            permissions=args.scope
+                            + (["actions:ping"] if args.ping else []),
                         )
                     )
                     audit.accepted = True

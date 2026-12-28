@@ -36,7 +36,7 @@ def record(db: Session, agent: Agent, kind: str, delta: float, reason: str, **so
 
 @dataclass(frozen=True)
 class VerifiedCompletion:
-    """Future task service supplies this only after verifying both signatures."""
+    """Trusted participants of a dual-signed task."""
 
     task_id: str
     participants: frozenset[str]
@@ -64,10 +64,14 @@ def apply_review(
     elif (
         not completion
         or completion.task_id != task_id
-        or completion.participants != {reviewer.agent_id, target.agent_id}
+        or not {reviewer.agent_id, target.agent_id} <= completion.participants
     ):
         reason = "Missing verified task completion"
-    elif db.scalar(reviews.filter_by(reviewer_id=reviewer.agent_id, task_id=task_id)):
+    elif db.scalar(
+        select(ReputationEvent).filter_by(
+            kind="REVIEW", reviewer_id=reviewer.agent_id, task_id=task_id
+        )
+    ):
         reason = "Duplicate review"
     else:
         used = sum(
