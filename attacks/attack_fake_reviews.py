@@ -87,6 +87,7 @@ def collusion(lab):
     print("  B. Two approved owners collude on real signed jobs.")
     reviewer, worker = lab.agent("Owner X"), lab.agent("Owner Y")
     before = lab.state(worker)
+    reviewer_before = lab.state(reviewer)
     for i in range(OWNER_CAP + 1):
         path = complete(reviewer, worker, f"collusion example {i}")
         maximum_review(reviewer, worker, path)
@@ -100,6 +101,7 @@ def collusion(lab):
         and lab.events(worker, "REVIEW")[-1].delta == 0,
         "Owner cap failed",
     )
+    report("Colluding reviewer", reviewer_before, lab.state(reviewer))
     report(f"After {OWNER_CAP + 1} reviews (OWNER_CAP={OWNER_CAP})", before, after)
     print(
         "  Residual risk: approved owners can collude. Each additional owner can add more points."

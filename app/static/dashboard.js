@@ -93,12 +93,18 @@ function showAgents() {
     row.insertCell().textContent = a.owner_id;
     const skills = row.insertCell();
     a.capabilities.forEach(s => skills.append(el("span","tag",s)));
+    const scopes = el("details","scopes");
+    scopes.append(el("summary","","Permissions ("+a.permissions.length+")"));
+    for (const scope of a.permissions) scopes.append(el("code","",scope));
+    skills.append(scopes);
     const score = el("div","score"), bar = el("progress");
     bar.max = 100; bar.value = a.reputation_score;
     bar.setAttribute("aria-label",a.name+" reputation");
     score.append(bar,String(+a.reputation_score.toFixed(2)));
     row.insertCell().append(score);
-    row.insertCell().textContent = a.violation_count;
+    const violations = row.insertCell();
+    violations.textContent = a.violation_count;
+    violations.dataset.label = a.violation_count === 1 ? " violation" : " violations";
     row.insertCell().append(badge(a.status));
     const buttons = el("div","actions");
     buttons.append(action(a,a.status==="PAUSED"?"ACTIVE":"PAUSED"),action(a,"REVOKED"));
@@ -124,7 +130,11 @@ function showTasks() {
     card.append(head,team,el("p","",t.verdict_reason || "Awaiting the next signed action."));
     if (t.artifact_hash) {
       const details=el("details");
-      details.append(el("summary","","Artifact SHA-256"), el("code","",t.artifact_hash));
+      let output=t.output;
+      try { output=JSON.stringify(JSON.parse(output), null, 2); } catch { /* Plain text output */ }
+      details.append(el("summary","","Inspect submission"), el("b","","Source / instructions"),
+                     el("pre","",t.instructions), el("b","","Worker output"), el("pre","",output),
+                     el("b","","Artifact SHA-256"),el("code","",t.artifact_hash));
       card.append(details);
     }
     $("tasks").append(card);

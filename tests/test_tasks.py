@@ -173,44 +173,27 @@ def test_discover(team):
 
 def test_verifier():
     source = "Summary.\nFirst fact.\nSecond fact."
-    output = write(source, True)
+    output = write(source)
     assert validate(output, source)[0]
     assert not validate("{}", source)[0]
     assert not validate(output.replace("First", "Invented"), source)[0]
 
 
-def test_sdk_writer_offline(monkeypatch):
-    import httpx2
-    import openai
+def test_writer_ranks_quantified_facts():
+    source = "Overview.\nNext meeting on July 13.\nSome detail.\nWe fixed 42 bikes.\nWe trained 16 students."
+    assert json.loads(write(source))["key_facts"] == [
+        "We fixed 42 bikes.",
+        "We trained 16 students.",
+    ]
 
-    source = "Overview.\nOne fact.\nAnother fact."
-    output = write(source, True)
 
-    def respond(request):
-        assert request.url.path.endswith("/responses")
-        body = json.loads(request.content)
-        assert body["input"] == source
-        assert body["text"]["format"]["strict"] is True
-        return httpx2.Response(
-            200,
-            json={
-                "id": "resp_test",
-                "object": "response",
-                "output": [
-                    {
-                        "type": "message",
-                        "role": "assistant",
-                        "status": "completed",
-                        "id": "msg_test",
-                        "content": [
-                            {"type": "output_text", "text": output, "annotations": []}
-                        ],
-                    }
-                ],
-            },
-        )
-
-    with httpx2.Client(transport=httpx2.MockTransport(respond)) as http:
-        sdk = openai.OpenAI(api_key="offline", http_client=http)
-        monkeypatch.setattr(openai, "OpenAI", lambda: sdk)
-        assert write(source, False) == output
+def test_discovery_respects_permissions(team):
+    engine, coordinator, worker, _, agent = team
+    other = agent("No work permission", "other")
+    with Session(engine) as db, db.begin():
+        db.get(Agent, other.id).permissions = ["tasks:verify"]
+    matches = coordinator.call(
+        "/agents/discover?capability=write&required_permission=tasks:work", method="GET"
+    )
+    assert [row["agent_id"] for row in matches] == [worker.id]
+    assert "allowed=tasks:work" in matches[0]["reason"]

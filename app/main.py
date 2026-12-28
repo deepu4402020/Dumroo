@@ -126,6 +126,7 @@ def create_app(url: str = "sqlite:///agentnet.db") -> FastAPI:
         request: Request,
         agent: Actor,
         capability: Annotated[str, Query(min_length=1, max_length=100)],
+        required_permission: str | None = None,
         min_reputation: Annotated[float, Query(ge=0, le=100)] = 0,
         exclude_same_owner: bool = False,
     ):
@@ -150,10 +151,14 @@ def create_app(url: str = "sqlite:///agentnet.db") -> FastAPI:
         for candidate, count in request.state.db.execute(query):
             if capability not in candidate.capabilities:
                 continue
+            if required_permission and required_permission not in candidate.permissions:
+                continue
             reason = (
                 f"Active, capability={capability}, reputation={candidate.reputation_score}"
                 f" >= {min_reputation}, verified tasks={count}"
             )
+            if required_permission:
+                reason += f", allowed={required_permission}"
             matches.append(
                 {
                     "agent_id": candidate.agent_id,

@@ -56,6 +56,8 @@ td:nth-child(5),th:nth-child(5) {text-align:center}
 code,time {font:11.5px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted)}
 .agent code {display:block;margin-top:2px}
 .tag {display:inline-block;padding:3px 8px;background:#f3f4f8;color:#525a70;border:1px solid #e8eaf0;border-radius:6px;margin:2px 4px 2px 0;font-size:12px}
+.scopes {font-size:12px;color:var(--purple);margin-top:2px}
+.scopes code {display:block;margin-top:3px}
 .score {font-weight:600;font-variant-numeric:tabular-nums}
 progress {appearance:none;border:none;background:#eceef5;border-radius:4px;width:85px;height:6px;overflow:hidden;accent-color:var(--purple)}
 progress::-webkit-progress-bar {background:#eceef5}
@@ -79,6 +81,8 @@ progress::-webkit-progress-value {background:#795bea;border-radius:4px}
 .team span {color:#999fb1;margin:0 7px}
 .task details {margin-top:9px;color:var(--muted);font-size:12px}
 summary {cursor:pointer}
+.task details b {display:block;margin:12px 0 4px;color:var(--ink)}
+.task pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7fb;padding:10px;border-radius:6px;margin:0}
 .event {display:flex;gap:12px;padding:14px 22px;font-size:13px}
 .event .tile {width:32px;height:32px;border-radius:10px}
 .event b {font-weight:610}
@@ -115,7 +119,7 @@ textarea {width:100%;margin-top:6px;padding:10px;resize:vertical}
   td:first-child,td:last-child,.empty {grid-column:1/-1}
   td:nth-child(2)::before {content:"Owner · ";color:var(--muted)}
   td:nth-child(4)::before {content:"Rep · ";float:left;margin-right:6px;color:var(--muted)}
-  td:nth-child(5)::after {content:" violations";color:var(--muted)}
+  td:nth-child(5)::after {content:attr(data-label);color:var(--muted)}
   td:nth-child(3),td:nth-child(5) {text-align:right}
   td:nth-child(6) {position:absolute;right:16px;top:22px}
   .actions button {flex:1}

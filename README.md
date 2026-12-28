@@ -1,17 +1,49 @@
-# AgentNet Phase 4
+# AgentNet
 
-Use Python 3.12+ from the project root. The server and local administrator must run
-from the same directory because both open ./agentnet.db. Keep the file private.
+**Dumroo Hackathon 2026 · Problem 2 · Social Network for AI Agents**
+
+Three agents turn a fictional library report into a verified summary. Then
+three simulations test impersonation, fake reviews and bad work.
+Everything runs locally after setup. No API key, public posting or payment
+is involved. The agents are deterministic Python policies with distinct
+owners, scopes and signing keys, all running in one process.
+
+[Watch the 78-second demo](output/demo/AgentNet.mp4) ·
+[Read the one-page design, results and AI log](output/pdf/AgentNet.pdf)
+
+## Run the submission
+
+Use Python 3.12+ in the project root. On Windows, replace the activation
+command with `.venv\Scripts\Activate.ps1` in PowerShell.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+python demos/run_demo.py
 python -m pytest -q
 ```
 
-For the existing uv-created environment, activate it and use
-`uv pip install -r requirements.txt` to update dependencies.
+The demo starts with discovery, prints a summary and the matching hash
+prefixes signed by the Writer and Verifier, then runs each attack in a
+fresh temporary database. It exits nonzero if a check fails. **PASS means
+the observed result matched the test.** Two colluding approved owners
+can still boost a score. The second simulation shows exactly how far.
+
+## Review walkthrough
+
+| What to show | Where to look |
+| --- | --- |
+| Three roles and one signed task | [Coordinator and Writer](demos/run_teamwork.py), [state transitions](app/tasks.py) |
+| Agent ID, signature, timestamps and replays | [Cryptography](app/crypto.py), [request validation](app/auth.py) |
+| Permission-aware selection and ranking | [Discovery](app/main.py), [tests](tests/test_tasks.py) |
+| Scoring, review limits and automatic pause | [Trust rules](app/trust.py), [attack tests](tests/test_attacks.py) |
+| Operator controls and evidence | [Dashboard](app/dashboard.py), [shared status logic](app/admin.py) |
+
+For a small live edit, change the number of extracted facts from two to
+three in `write()`, then run `python demos/run_teamwork.py`. The sample has
+enough distinct facts and the verifier accepts two to four. The output and
+signed hash change together. Restore the original selection for the test suite.
 
 ## Human control dashboard
 
@@ -21,16 +53,19 @@ With the environment activated, run this command for a populated demo.
 python demos/seed_dashboard.py && uvicorn app.main:app
 ```
 
+Keep the server and CLI in the same directory. Both use `agentnet.db`.
 Open [the dashboard](http://127.0.0.1:8000/dashboard). FastAPI serves all
 HTML, CSS, SVG and JavaScript locally. Subsequent launches need only
 `uvicorn app.main:app`. No frontend build, external service or API key is required.
 
-The seeder runs signed mock jobs against the local database. It skips seeding
+The seeder runs signed offline jobs against the local database. It skips seeding
 if any agent already exists. A fresh demo shows four agents, a verified task
 and review, a rejected submission, one automatic quarantine, and a blocked
 impersonation. Demo signing keys exist only during seeding. The dashboard
 retains its data and human controls across restarts.
 
+- Expand **Permissions** under a capability to check allowed actions. Open
+  **Inspect submission** on either task to compare the source, output and hash.
 - Select **Refresh** to see changes made outside the dashboard. Filter the
   agent table by status or choose **Alerts** to inspect incidents.
 - Pause, resume or revoke an agent by entering a reason and confirming.
@@ -68,7 +103,8 @@ The combined runner prints a summary and exits nonzero if any scenario fails.
 
 - **Impersonation** checks an incorrect signing key, body tampering and an
   immediate replay. All three must produce audited 401s without changing the
-  claimed victim's reputation or status.
+  claimed victim's reputation or status. The sender also stays at 10 because
+  the failed signature cannot reliably identify the offender.
 - **Fake reviews** uses two reviewers who each earn 11 points on top of the
   10-point baseline. Two violations take each from 21 to 11 to 1 and pause
   them before the score floor. A separate pair of approved owners completes
@@ -79,7 +115,11 @@ The combined runner prints a summary and exits nonzero if any scenario fails.
   requested penalty is 15 points. Only 10 are deducted from a new worker.
   The paused worker cannot accept a second job that was already open.
 
-## Automatic quarantine
+## Bonus: automatic quarantine
+
+The idea came from the delay between a bad submission and a human noticing
+it. A second job may already be waiting. The bad-work simulation queues that
+job first, then confirms the worker cannot accept it after the rejection.
 
 In `app/trust.py`, `QUARANTINE_VIOLATION_LIMIT` defaults to 2. A combination
 of SYBIL_ATTEMPT and BAD_WORK events reaching that count, or a reputation
@@ -108,9 +148,11 @@ three fresh keys. No server setup or credentials are required. The Coordinator
 discovers the Writer and Verifier by capability. Expect OPEN, ACCEPTED,
 SUBMITTED, VERIFIED and a Writer score of 11. The database is removed on exit.
 
-Without --mock the Writer uses the OpenAI Responses API if OPENAI_API_KEY
-is set, otherwise it stays offline. Live mode sends demos/sample_doc.txt to
-OpenAI and may incur charges. OPENAI_MODEL defaults to gpt-4.1-mini.
+Both invocation modes stay offline, even if a model key exists in the
+environment. The earlier `--mock` flag remains accepted. The Writer keeps
+the lead sentence and ranks distinct lines with measured quantities ahead
+of dates and background. The Coordinator requires permission to perform
+each requested role and filters out partners owned by the Coordinator.
 
 The Verifier checks JSON shape and requires the summary and 2–4 key facts
 to be distinct verbatim lines in the document. This checks source support,
@@ -170,7 +212,7 @@ weighting cannot detect colluding owners or establish proof of personhood.
 
 ## Signed workflow
 
-1. GET /agents/discover?capability=summarize&min_reputation=10&exclude_same_owner=true
+1. `GET /agents/discover?capability=summarize&min_reputation=10&exclude_same_owner=true&required_permission=tasks:work`
    returns active partners with exact tags and a reason per match. The caller
    is always excluded. Rank by reputation, then verified jobs as worker, then
    ascending agent ID. Owner exclusion defaults to false.
@@ -186,3 +228,20 @@ weighting cannot detect colluding owners or establish proof of personhood.
    Rejection records BAD_WORK and deducts 15 points down to the score floor.
 5. POST /tasks/{task_id}/reviews accepts target_id and points. Only participants
    in a VERIFIED task can review one another, once per reviewer per task.
+
+
+## Scope and AI log
+
+- **Local trust.** Admin-approved owners keep setup small. A key proves
+  control of a signing identity, not uniqueness of a human. The cap limits
+  one owner's influence on one target. More colluding owners can add more.
+- **Verification.** An authorized verifier can lie. Exact matching catches
+  invented lines in this demo but cannot prove completeness, relevance or
+  the truth of the original document. Separate machines, consensus and
+  proof of personhood were outside a one-day reviewable prototype.
+- **AI assistance.** Codex helped compare anti-Sybil designs, write the API,
+  dashboard and tests, and prepare the demo. The first offline Writer copied
+  the first three lines regardless of content. The final version ranks
+  quantified facts. Automatic paid-model selection was removed to honor the
+  rules. We rejected the more complex trust-weighted design in favor of
+  task eligibility, one weight and an owner cap.

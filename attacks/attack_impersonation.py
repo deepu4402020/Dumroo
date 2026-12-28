@@ -15,6 +15,7 @@ def run():
         victim = lab.agent("Trusted")
         other = lab.agent("Other")
         before = lab.state(victim)
+        other_before = lab.state(other)
         path = "/actions/ping"
         previous_id = 0
 
@@ -60,7 +61,12 @@ def run():
             before == after and not lab.audit(victim, "AUTO_QUARANTINE"),
             "Victim penalized",
         )
+        check(lab.state(other) == other_before, "Unauthenticated penalty")
         report("Victim", before, after)
+        report("Attacker", other_before, lab.state(other))
+        print(
+            "  No attributable signer. Penalizing a claimed ID would punish the victim."
+        )
         return after
 
 

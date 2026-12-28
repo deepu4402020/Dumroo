@@ -67,6 +67,7 @@ def overview(db: Session):
                 "name": a.name,
                 "owner_id": a.owner_id,
                 "capabilities": a.capabilities,
+                "permissions": a.permissions,
                 "reputation_score": a.reputation_score,
                 "status": a.status,
                 "violation_count": violation_count(db, a.agent_id),
@@ -80,6 +81,8 @@ def overview(db: Session):
                 "worker": names[t.worker_id],
                 "requester": names[t.requester_id],
                 "verifier": names[t.verifier_id],
+                "instructions": t.instructions,
+                "output": t.output,
                 "artifact_hash": t.artifact_hash,
                 "verdict_reason": t.reason,
             }

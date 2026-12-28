@@ -27,6 +27,7 @@ def test_impersonation_preserves_victim(capsys):
     assert output.count("HTTP 401") == 3
     assert output.count("Invalid signature") == 2
     assert "Replayed request" in output
+    assert "Attacker: 10 ACTIVE -> 10 ACTIVE" in output
 
 
 def test_four_review_penalties_and_residual_risk():

@@ -45,9 +45,13 @@ def test_overview(seeded):
     }
     assert [t["state"] for t in view["tasks"]] == ["REJECTED", "VERIFIED"]
     assert all(t["artifact_hash"] and t["verdict_reason"] for t in view["tasks"])
+    assert "space station" in view["tasks"][0]["output"]
+    assert "space station" not in view["tasks"][0]["instructions"]
+    assert "42 bicycles" in view["tasks"][1]["output"]
     assert view["tasks"][1]["worker"] == "Writer"
     assert view["tasks"][1]["verifier"] == "Verifier"
     assert view["agents"][-1]["violation_count"] == 1
+    assert view["agents"][1]["permissions"] == ["tasks:work"]
     assert view["agents"][1]["reputation_score"] == 11
     assert view["audit_log"][0]["http_status"] == 401
     assert any(a["action"] == "AUTO_QUARANTINE" for a in view["audit_log"])

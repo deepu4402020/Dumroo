@@ -22,7 +22,7 @@ def main():
         (
             "Fake reviews",
             attack_fake_reviews.run,
-            "4 penalties, 2 pauses, owner cap verified",
+            "4 blocked, collusion passed up to owner cap",
         ),
         ("Bad work", attack_bad_work.run, "Rejected, writer paused, next job blocked"),
     ]
@@ -39,6 +39,9 @@ def main():
     print("-" * 72)
     for name, status, detail in rows:
         print(f"{name:<18} | {status:<6} | {detail}")
+    print(
+        "PASS means the checks matched expectations. Cross-owner collusion remains possible."
+    )
     return int(any(status == "FAIL" for _, status, _ in rows))
 
 

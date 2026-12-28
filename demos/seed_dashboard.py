@@ -26,7 +26,7 @@ def seed(client, engine):
             print("Existing agents found. Leaving agentnet.db unchanged.")
             return
 
-    coordinator, writer, verifier, source = teamwork(client, engine, mock=True)
+    coordinator, writer, verifier, source = teamwork(client, engine)
     rogue = DemoAgent(
         client, engine, "Rogue Writer", "drew", ["summarize"], ["tasks:work"]
     )
