@@ -110,7 +110,10 @@ def test_unverified_review_commits_before_403(team):
         audit = db.scalars(select(Audit).filter_by(action="SYBIL_ATTEMPT")).one()
         assert audit.verified and not audit.accepted
         assert "Missing verified task" in audit.reason
-    assert c.client.send(response.request).status_code == 401
+        assert db.get(Agent, c.id).status == Status.PAUSED
+    # The status gate precedes replay detection once quarantine is active.
+    blocked = c.client.send(response.request)
+    assert blocked.status_code == 403 and "PAUSED" in blocked.text
 
 
 def test_bad_work(team):

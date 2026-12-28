@@ -1,4 +1,4 @@
-# AgentNet Phase 2
+# AgentNet Phase 4
 
 Use Python 3.12+ from the project root. The server and local administrator must run
 from the same directory because both open ./agentnet.db. Keep the file private.
@@ -8,11 +8,94 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pytest -q
-python -m uvicorn app.main:app --host 127.0.0.1
 ```
 
 For the existing uv-created environment, activate it and use
 `uv pip install -r requirements.txt` to update dependencies.
+
+## Human control dashboard
+
+With the environment activated, run this command for a populated demo.
+
+```sh
+python demos/seed_dashboard.py && uvicorn app.main:app
+```
+
+Open [the dashboard](http://127.0.0.1:8000/dashboard). FastAPI serves all
+HTML, CSS, SVG and JavaScript locally. Subsequent launches need only
+`uvicorn app.main:app`. No frontend build, external service or API key is required.
+
+The seeder runs signed mock jobs against the local database. It skips seeding
+if any agent already exists. A fresh demo shows four agents, a verified task
+and review, a rejected submission, one automatic quarantine, and a blocked
+impersonation. Demo signing keys exist only during seeding. The dashboard
+retains its data and human controls across restarts.
+
+- Select **Refresh** to see changes made outside the dashboard. Filter the
+  agent table by status or choose **Alerts** to inspect incidents.
+- Pause, resume or revoke an agent by entering a reason and confirming.
+  The dashboard refreshes after a change. Revocation is permanent.
+- `GET /admin/overview` returns all agents, the latest 20 tasks, 50 reputation
+  events and 80 audit records. Summary totals cover the whole database.
+  Blocked attacks counts recorded HTTP 401s, Sybil attempts and rejected
+  work once each. A 401 may also be an honest signing error. Older audit
+  entries without HTTP status are preserved and excluded from the 401 count.
+- `POST /admin/agents/{agent_id}/status` accepts a JSON body such as
+  `{"status":"PAUSED","reason":"Investigating a disputed submission"}`.
+  It uses the same status logic and resume marker as the CLI.
+
+**Local-only admin access is an intentional MVP boundary.** The dashboard
+and admin API accept loopback clients (127.0.0.1 and ::1) and the in-process
+testclient. Browser requests must use a local host and matching origin.
+Any local process can exercise admin privileges. There is no OAuth or RBAC.
+Keep Uvicorn on loopback and avoid tunnels, public bindings or reverse proxies.
+
+## Offline attack simulations
+
+Run from the repository root with the environment activated. Each simulation
+uses FastAPI TestClient, freshly generated keys and a temporary SQLite database.
+No server, API key or network connection is needed after installation.
+
+```sh
+python attacks/attack_impersonation.py
+python attacks/attack_fake_reviews.py
+python attacks/attack_bad_work.py
+python attacks/run_all.py
+python -m pytest -q
+```
+
+The combined runner prints a summary and exits nonzero if any scenario fails.
+
+- **Impersonation** checks an incorrect signing key, body tampering and an
+  immediate replay. All three must produce audited 401s without changing the
+  claimed victim's reputation or status.
+- **Fake reviews** uses two reviewers who each earn 11 points on top of the
+  10-point baseline. Two violations take each from 21 to 11 to 1 and pause
+  them before the score floor. A separate pair of approved owners completes
+  real tasks. A maximum review (+10) at weight 0.10 adds one point. Repeated
+  reviews across jobs exhaust the 10-point owner cap. Additional colluding
+  owners could still increase the score.
+- **Bad work** sends invented claims through the teamwork verifier. The
+  requested penalty is 15 points. Only 10 are deducted from a new worker.
+  The paused worker cannot accept a second job that was already open.
+
+## Automatic quarantine
+
+In `app/trust.py`, `QUARANTINE_VIOLATION_LIMIT` defaults to 2. A combination
+of SYBIL_ATTEMPT and BAD_WORK events reaching that count, or a reputation
+event bringing the score to zero, pauses the agent in the same transaction.
+AUTO_QUARANTINE records the reason and triggering event. Its actor is the
+affected agent. The automatic action has no agent signature.
+
+Only the local admin can resume or permanently revoke a paused agent.
+Resuming adds a zero-point ADMIN_RESUME ledger entry. It starts a fresh
+violation count, preserves the score and keeps prior audit history. A new
+violation at zero pauses the agent again. Earning points never auto-resumes it.
+
+```sh
+python -m app.admin status "$AGENT_ID" ACTIVE
+python -m app.admin status "$AGENT_ID" REVOKED
+```
 
 ## Three-agent demo
 
@@ -80,7 +163,8 @@ and limits each reviewer owner's lifetime absolute contribution to 10 points
 per target agent. Invalid reviews deduct up to 10 points from the reviewer.
 
 A rejected Sybil review commits the penalty, audit records and replay fingerprint
-before returning 403. Exact signed replays return 401 without a second penalty.
+before returning 403. Active agents receive 401 for exact replays without a
+second penalty. Paused or revoked agents receive 403 before signature checks.
 A new signed duplicate review triggers the penalty. Owner onboarding and
 weighting cannot detect colluding owners or establish proof of personhood.
 

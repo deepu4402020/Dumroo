@@ -122,6 +122,7 @@ def teamwork(client, engine, mock):
             path + "/reviews", {"target_id": writer.id, "points": 10}
         )
         print("Writer reputation:", review["reputation_score"])
+    return coordinator, writer, verifier, source
 
 
 def main():

@@ -5,10 +5,58 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .models import Agent, Audit, ReputationEvent
+from .models import Agent, Audit, ReputationEvent, Status
 
 BASELINE = 10
 OWNER_CAP = 10
+QUARANTINE_VIOLATION_LIMIT = 2
+VIOLATIONS = ("SYBIL_ATTEMPT", "BAD_WORK")
+
+
+def violation_count(db: Session, agent_id: str) -> int:
+    history = ReputationEvent.agent_id == agent_id
+    resumed = (
+        db.scalar(
+            select(func.max(ReputationEvent.id)).where(
+                history, ReputationEvent.kind == "ADMIN_RESUME"
+            )
+        )
+        or 0
+    )
+    return db.scalar(
+        select(func.count(ReputationEvent.id)).where(
+            history, ReputationEvent.id > resumed, ReputationEvent.kind.in_(VIOLATIONS)
+        )
+    )
+
+
+def check_quarantine(db: Session, agent: Agent, kind: str, reason: str):
+    """Count violations since the last human resume, preserving all history."""
+    if agent.status != Status.ACTIVE or kind == "ADMIN_RESUME":
+        return
+
+    triggers = []
+    if agent.reputation_score <= 0:
+        triggers.append("reputation_score <= 0")
+    if kind in VIOLATIONS:
+        db.flush()
+        count = violation_count(db, agent.agent_id)
+        if count >= QUARANTINE_VIOLATION_LIMIT:
+            triggers.append(
+                f"{count} violations since registration or resume (limit {QUARANTINE_VIOLATION_LIMIT})"
+            )
+
+    if triggers:
+        agent.status = Status.PAUSED
+        db.add(
+            Audit(
+                actor=agent.agent_id,
+                action="AUTO_QUARANTINE",
+                reason=f"{', '.join(triggers)} after {kind}: {reason}",
+                accepted=True,
+                verified=False,
+            )
+        )
 
 
 def record(db: Session, agent: Agent, kind: str, delta: float, reason: str, **source):
@@ -32,6 +80,7 @@ def record(db: Session, agent: Agent, kind: str, delta: float, reason: str, **so
             **source,
         )
     )
+    check_quarantine(db, agent, kind, reason)
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,15 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import JSON, Enum, ForeignKey, UniqueConstraint, create_engine, event
+from sqlalchemy import (
+    JSON,
+    Enum,
+    ForeignKey,
+    UniqueConstraint,
+    create_engine,
+    event,
+    inspect,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -51,6 +59,7 @@ class Audit(Base):
     reason: Mapped[str]
     verified: Mapped[bool]
     accepted: Mapped[bool]
+    http_status: Mapped[int | None]
     fingerprint: Mapped[str | None] = mapped_column(unique=True)
 
 
@@ -82,6 +91,11 @@ def database(url: str = "sqlite:///agentnet.db"):
 def initialize(engine):
     Base.metadata.create_all(engine)
     with engine.begin() as db:
+        # Retain existing append-only rows when opening a Phase 1–3 database.
+        if "http_status" not in {
+            c["name"] for c in inspect(db).get_columns("audit_log")
+        }:
+            db.exec_driver_sql("ALTER TABLE audit_log ADD COLUMN http_status INTEGER")
         for table in ("audit_log", "reputation_events"):
             for operation in ("UPDATE", "DELETE"):
                 db.exec_driver_sql(f"""

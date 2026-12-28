@@ -7,7 +7,7 @@ from fastapi.exception_handlers import http_exception_handler
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import tasks, trust
+from . import dashboard, tasks, trust
 from .auth import Actor, require, signed_registration
 from .models import (
     Agent,
@@ -36,9 +36,21 @@ def create_app(url: str = "sqlite:///agentnet.db") -> FastAPI:
 
     app = FastAPI(title="AgentNet", lifespan=lifespan)
     app.include_router(tasks.router)
+    dashboard.install(app, engine)
 
     @app.middleware("http")
     async def audit_request(request: Request, call_next):
+        # Read-only console traffic should never pollute its own audit trail.
+        if request.url.path.startswith("/admin/") or request.url.path == "/dashboard":
+            if not dashboard.local_request(request):
+                return dashboard.forbidden()
+            if request.method == "GET":
+                return await call_next(request)
+        if (
+            request.url.path.startswith("/static/")
+            or request.url.path == "/favicon.ico"
+        ):
+            return await call_next(request)
         await request.body()
         audit = Audit(
             actor=request.headers.get("X-Agent-ID", "anonymous"),
@@ -58,6 +70,7 @@ def create_app(url: str = "sqlite:///agentnet.db") -> FastAPI:
                     response = await call_next(request)
                     if request.state.committed:
                         return response
+                    audit.http_status = response.status_code
                     audit.accepted = 200 <= response.status_code < 300
                     if audit.reason == "Internal error":
                         audit.reason = (

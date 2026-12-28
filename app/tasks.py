@@ -148,6 +148,7 @@ async def review(request: Request, task_id: str, actor: Actor, data: Review):
     if not trust.apply_review(db, actor, target, task_id, completion, data.points):
         # Persist the penalty, domain audit and replay fingerprint together before 403.
         audit = request.state.audit
+        audit.http_status = 403
         audit.reason = "Invalid review (SYBIL_ATTEMPT)"
         db.add(audit)
         db.commit()

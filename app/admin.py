@@ -8,6 +8,30 @@ from sqlalchemy.orm import Session
 from .auth import SCOPES
 from .crypto import identity
 from .models import Agent, Audit, Enrollment, Status, database, initialize
+from .trust import record
+
+
+def change_status(
+    db: Session, audit: Audit, agent_id: str, status: Status, reason: str
+) -> int:
+    """CLI and dashboard both commit the human decision with its audit entry."""
+    audit.actor = "local-admin"
+    audit.action = "status"
+    agent = db.get(Agent, agent_id)
+    if not agent:
+        audit.reason = f"Unknown agent {agent_id}"
+        return 404
+    if agent.status == Status.REVOKED:
+        audit.reason = f"Revoked agent {agent_id} cannot change status"
+        return 409
+
+    previous = agent.status
+    agent.status = status
+    audit.accepted = True
+    audit.reason = f"{agent_id} {previous} → {status}: {reason}"
+    if previous == Status.PAUSED and status == Status.ACTIVE:
+        record(db, agent, "ADMIN_RESUME", 0, reason)
+    return 200
 
 
 def main():
@@ -53,13 +77,7 @@ def main():
                     audit.accepted = True
                     audit.reason = f"Approved {agent_id} for {args.owner_id}"
         else:
-            agent = db.get(Agent, args.agent_id)
-            if not agent or agent.status == Status.REVOKED:
-                audit.reason = f"Unknown or revoked agent {args.agent_id}"
-            else:
-                agent.status = Status(args.status)
-                audit.accepted = True
-                audit.reason = f"Set {args.agent_id} to {args.status}"
+            change_status(db, audit, args.agent_id, Status(args.status), "Local CLI")
         accepted, reason = audit.accepted, audit.reason
     if not accepted:
         raise SystemExit(reason)
